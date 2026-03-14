@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Register Worker — SafeGuard AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    /* Inline styles for analytics-specific UI */
+    .biometric-preview {
+      width: 100%; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); overflow: hidden;
+      display: none; margin-top: 14px; background: #000;
+    }
+    .biometric-label {
+      font-size: 10px; font-weight: 800; text-transform: uppercase;
+      color: var(--accent); padding: 4px 10px; border-bottom: 1px solid var(--border);
+    }
+    #face-crop-preview { width: 100%; max-height: 200px; object-fit: contain; display: block; }
+  </style>
+</head>
+<body class="auth-page">
+
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="nav-icon">🦺</span>
+      <span class="nav-title">SafeGuard <span class="accent">AI</span></span>
+    </div>
+    <div class="nav-links">
+      <a href="{{ url_for('admin') }}" class="nav-link">← Admin Panel</a>
+    </div>
+  </nav>
+
+  <div class="auth-container register-container">
+    <div class="glass-card auth-card register-card">
+      <div class="auth-header">
+        <div class="auth-icon">🧑‍🔧</div>
+        <h1 class="auth-title">Register New Worker</h1>
+        <p class="auth-subtitle">Capture a high-precision biometric face signature for security</p>
+      </div>
+
+      <div class="register-layout">
+        <!-- Left: Form -->
+        <div class="admin-form">
+          <div class="form-group">
+            <label class="form-label">Full Name</label>
+            <input type="text" id="worker-name" class="form-input" placeholder="e.g. John Doe"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email (for alerts)</label>
+            <input type="email" id="worker-email" class="form-input" placeholder="john@example.com"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Worker Role</label>
+            <select id="worker-role" class="form-input">
+              <option value="Construction Worker">Construction Worker</option>
+              <option value="Site Engineer">Site Engineer</option>
+              <option value="Safety Supervisor">Safety Supervisor</option>
+              <option value="Subcontractor">Subcontractor</option>
+            </select>
+          </div>
+
+          <div id="register-status" class="auth-alert" style="display:none;"></div>
+
+          <button class="btn-primary btn-full" id="register-btn" onclick="submitRegistration()" disabled>
+            ✅ Register Worker
+          </button>
+          
+          <p class="auth-footer-text">
+            Button becomes active after successful biometric verification.
+          </p>
+        </div>
+
+        <!-- Right: Camera -->
+        <div>
+          <div class="webcam-wrapper" id="webcam-container">
+            <video id="video" autoplay playsinline></video>
+            <div class="scan-line" id="scan-line"></div>
+            <div class="face-guide">
+              <div class="face-oval"></div>
+            </div>
+            <div class="webcam-status">
+              <span class="status-dot"></span> ANALYTICS ACTIVE
+            </div>
+          </div>
+
+          <!-- Biometric Log -->
+          <div class="analytics-log" id="analytics-log">
+            <div class="log-entry">[SYSTEM] Biometric engine ready.</div>
+            <div class="log-entry">[HINT] Position your face within the guide.</div>
+          </div>
+
+          <div class="auth-controls">
+            <button class="btn-secondary btn-full" id="verify-btn" onclick="verifyFace()">
+              🔍 Capture & Verify Face Analytics
+            </button>
+          </div>
+
+          <!-- Crop Preview (Hidden until capture) -->
+          <div class="biometric-preview" id="preview-panel">
+            <div class="biometric-label">Optimized Biometric Signature</div>
+            <img id="face-crop-preview" src=""/>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const verifyBtn = document.getElementById('verify-btn');
+    const registerBtn = document.getElementById('register-btn');
+    const statusBox = document.getElementById('register-status');
+    const logBox = document.getElementById('analytics-log');
+    const scanLine = document.getElementById('scan-line');
+    
+    let capturedImage = null;
+
+    // Start Webcam
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+      .then(stream => { video.srcObject = stream; })
+      .catch(err => {
+        addLog('CRITICAL: Camera access denied.', 'err');
+        showAlert('error', 'Could not access webcam. Please check permissions.');
+      });
+
+    function addLog(msg, type='') {
+      const div = document.createElement('div');
+      div.className = 'log-entry' + (type ? ' log-' + type : '');
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logBox.appendChild(div);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function showAlert(type, msg) {
+      statusBox.style.display = 'block';
+      statusBox.className = 'auth-alert ' + type;
+      statusBox.textContent = msg;
+    }
+
+    async function verifyFace() {
+      addLog('Initializing frame capture...');
+      scanLine.style.display = 'block';
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = 'Analyzing...';
+      
+      // Capture frame
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      const imageData = canvas.toDataURL('image/jpeg', 0.9);
+
+      addLog('Detecting facial landmarks...');
+      
+      try {
+        const resp = await fetch('/api/check_duplicate_face', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: imageData })
+        });
+        const result = await resp.json();
+
+        if (result.quality_error) {
+          addLog('Validation failed: ' + result.message, 'warn');
+          showAlert('error', 'Capture Failed: ' + result.message);
+          scanLine.style.display = 'none';
+        } 
+        else if (result.duplicate) {
+          addLog('REJECTED: Identity collision detected.', 'err');
+          showAlert('error', result.message);
+          scanLine.style.display = 'none';
+        } 
+        else {
+          addLog('Success: Face signature unique.', 'success');
+          addLog('Optimizing signature for database...');
+          capturedImage = imageData;
+          showAlert('success', '✅ ' + result.message);
+          registerBtn.disabled = false;
+          
+          // Show preview
+          document.getElementById('preview-panel').style.display = 'block';
+          document.getElementById('face-crop-preview').src = imageData;
+          
+          scanLine.style.display = 'none';
+        }
+      } catch (err) {
+        addLog('API Error: Connection failed.', 'err');
+        showAlert('error', 'Server error. Please try again.');
+        scanLine.style.display = 'none';
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = '🔍 Capture & Verify Face Analytics';
+      }
+    }
+
+    async function submitRegistration() {
+      const name = document.getElementById('worker-name').value.trim();
+      const email = document.getElementById('worker-email').value.trim();
+      const role = document.getElementById('worker-role').value;
+
+      if (!name) {
+        showAlert('error', 'Please enter worker name.');
+        return;
+      }
+
+      registerBtn.disabled = true;
+      registerBtn.textContent = 'Registering...';
+      addLog('Writing to secure ledger...');
+
+      try {
+        const resp = await fetch('/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, role, image: capturedImage })
+        });
+        const result = await resp.json();
+
+        if (result.success) {
+          addLog('COMPLETED: Worker #' + name + ' registered.', 'success');
+          showAlert('success', 'Worker registered successfully!');
+          setTimeout(() => window.location.href = '/admin', 2000);
+        } else {
+          addLog('Registration failed: ' + result.message, 'err');
+          showAlert('error', result.message);
+          registerBtn.disabled = false;
+          registerBtn.textContent = '✅ Register Worker';
+        }
+      } catch (err) {
+        showAlert('error', 'Submit error. Try again.');
+        registerBtn.disabled = false;
+        registerBtn.textContent = '✅ Register Worker';
+      }
+    }
+  </script>
+</body>
+</html>

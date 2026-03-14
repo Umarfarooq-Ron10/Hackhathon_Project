@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Worker Login — SafeGuard AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+</head>
+<body class="auth-page">
+
+  <nav class="navbar">
+    <a href="{{ url_for('home') }}" class="nav-brand">
+      <span class="nav-icon">🦺</span>
+      <span class="nav-title">SafeGuard <span class="accent">AI</span></span>
+    </a>
+    <div class="nav-links">
+      <a href="{{ url_for('home') }}" class="nav-link">← Home</a>
+    </div>
+  </nav>
+
+  <div class="auth-container">
+    <div class="auth-card glass-card">
+      <!-- Header -->
+      <div class="auth-header">
+        <div class="auth-icon">👷</div>
+        <h1 class="auth-title">Worker Face Login</h1>
+        <p class="auth-subtitle">Position your face in the frame and click Scan Face</p>
+        <p class="auth-subtitle" style="color:var(--accent);font-size:12px;margin-top:4px;">
+          🔒 Only registered workers will be approved
+        </p>
+      </div>
+
+      <!-- Webcam -->
+      <div class="webcam-wrapper" id="webcam-wrapper">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="snapshot-canvas" style="display:none;"></canvas>
+        <!-- Guide overlay -->
+        <div class="face-guide">
+          <div class="face-oval"></div>
+        </div>
+        <div class="webcam-status" id="webcam-status">
+          <span class="status-dot pulse"></span>
+          <span id="status-text">Initializing camera...</span>
+        </div>
+      </div>
+
+      <!-- Alert message -->
+      <div class="auth-alert" id="auth-alert" style="display:none;"></div>
+
+      <!-- Controls: Face scan ONLY -->
+      <div class="auth-controls">
+        <button class="btn-primary btn-full" id="scan-btn" onclick="scanFace()">
+          <span id="scan-btn-text">🔍 Scan Face to Login</span>
+        </button>
+      </div>
+
+      <p class="auth-footer-text">
+        Not registered? Ask your <a href="{{ url_for('admin_login') }}">site admin</a>.
+      </p>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script>
+    // Start webcam on page load
+    initWebcam('webcam', 'webcam-status', 'status-text');
+
+    async function scanFace() {
+      const btn  = document.getElementById('scan-btn');
+      const text = document.getElementById('scan-btn-text');
+      const alertEl = document.getElementById('auth-alert');
+
+      text.textContent = '⏳ Scanning...';
+      btn.disabled = true;
+      alertEl.style.display = 'none';
+
+      const imageData = captureSnapshot('webcam', 'snapshot-canvas');
+      if (!imageData) {
+        showAlert(alertEl, 'error', 'Could not capture image. Please allow camera access.');
+        btn.disabled = false;
+        text.textContent = '🔍 Scan Face to Login';
+        return;
+      }
+
+      try {
+        const resp = await fetch('/login', {
+          method : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body   : JSON.stringify({ image: imageData }),
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+          showAlert(alertEl, 'success', `✅ ${data.message}`);
+          setTimeout(() => window.location.href = data.redirect, 1200);
+        } else {
+          showAlert(alertEl, 'error', `❌ ${data.message}`);
+          btn.disabled = false;
+          text.textContent = '🔍 Scan Face to Login';
+        }
+      } catch (err) {
+        showAlert(alertEl, 'error', 'Server error. Please try again.');
+        btn.disabled = false;
+        text.textContent = '🔍 Scan Face to Login';
+      }
+    }
+  </script>
+</body>
+</html>

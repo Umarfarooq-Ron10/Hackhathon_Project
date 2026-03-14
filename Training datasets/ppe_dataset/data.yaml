@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 6
+names: ['-', '- collaborate with your team on computer vision projects', '- collect - organize images', 'NewSafeEyes - v1 2024-09-15 11-05am', 'Roboflow is an end-to-end computer vision platform that helps you', 'This dataset was exported via roboflow.com on September 15- 2024 at 11-10 AM GMT']
+
+roboflow:
+  workspace: zangar-0mch1
+  project: workers-0ap13
+  version: 1
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/zangar-0mch1/workers-0ap13/dataset/1
